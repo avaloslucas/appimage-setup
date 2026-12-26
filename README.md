@@ -4,7 +4,9 @@ Utilidad CLI en Bash para **instalar, gestionar y desinstalar archivos `.AppImag
 
 ## Novedades de la última versión
 
-- **Resolución de enlaces simbólicos (symlinks) en `.desktop`:** además de `.DirIcon`, ahora resuelve recursivamente cadenas de symlinks en archivos `.desktop` internos y usa `find -L` para detectar correctamente lanzadores enlazados dentro de `.AppImage` modernos.
+- **Instalación y actualización directa desde GitHub Releases (`--install-github` / `--update`):** descarga automáticamente el `.AppImage` compatible con la arquitectura del equipo (`x86_64`/`amd64` o `arm64`/`aarch64`) solo desde hosts HTTPS confiables de GitHub, valida cabecera ELF y realiza verificación criptográfica **SHA-256** (*fail-closed* si el release incluye `.sha256` o `SHA256SUMS`).
+- **Limpieza automática de versiones anteriores:** al actualizar o reinstalar una app con nuevo nombre de versión (ej. `v1.4.0` → `v1.5.0`), elimina automáticamente el `.AppImage` previo en `~/AppImages/`.
+- **Resolución de enlaces simbólicos (symlinks) en `.desktop`:** además de `.DirIcon`, resuelve recursivamente cadenas de symlinks en archivos `.desktop` internos usando `find -L`.
 
 ## Características principales
 
@@ -25,11 +27,15 @@ chmod +x ~/.local/bin/appimage-setup
 ## Uso
 
 ```bash
-# Instalar un .AppImage (copiándolo a ~/AppImages/)
+# Instalar un .AppImage local (copiándolo a ~/AppImages/)
 appimage-setup --install ./MiAplicacion.AppImage
 
 # Instalar moviendo el archivo y definiendo un nombre personalizado en el menú
 appimage-setup --install ~/Descargas/MiApp-1.2.0-x86_64.AppImage --move --name "Mi App"
+
+# Instalar o actualizar directamente desde el último Release de GitHub (con verificación SHA-256)
+appimage-setup --install-github avaloslucas/gnusync --name "GNUSync"
+appimage-setup --update avaloslucas/popupclip --name "PopupClip"
 
 # Listar los .AppImage instalados
 appimage-setup --list
