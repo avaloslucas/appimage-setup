@@ -2,6 +2,10 @@
 
 Utilidad CLI en Bash para **instalar, gestionar y desinstalar archivos `.AppImage`** en Linux de forma limpia y ordenada, integrándolos al menú del sistema sin depender de demonios en segundo plano.
 
+## Novedades de la última versión
+
+- **Resolución de enlaces simbólicos (symlinks) en `.desktop`:** además de `.DirIcon`, ahora resuelve recursivamente cadenas de symlinks en archivos `.desktop` internos y usa `find -L` para detectar correctamente lanzadores enlazados dentro de `.AppImage` modernos.
+
 ## Características principales
 
 - Organiza tus aplicaciones en `~/AppImages/` (configurable mediante `APPIMAGE_DIR`).
