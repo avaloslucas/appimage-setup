@@ -1,59 +1,72 @@
+<div align="center">
+  <img src="assets/banner.svg" alt="appimage-setup — Gestor simple de AppImages en Linux" width="100%" />
+
+  <br/><br/>
+
+  [![Español](https://img.shields.io/badge/🇪🇸_Español-Activo-059669?style=for-the-badge)](README.md)
+  [![English](https://img.shields.io/badge/🇬🇧_English-Read_in_English-1e293b?style=for-the-badge)](README.en.md)
+
+  <br/>
+  <img src="https://img.shields.io/badge/Linux-Bash_CLI-334155?style=flat-square" alt="Bash CLI" />
+  <img src="https://img.shields.io/badge/Verificación-SHA--256-059669?style=flat-square" alt="SHA-256" />
+  <img src="https://img.shields.io/badge/Sin_demonios-100%25_Ligero-0284c7?style=flat-square" alt="Sin demonios" />
+</div>
+
+---
+
 # appimage-setup
 
-Utilidad CLI en Bash para **instalar, gestionar y desinstalar archivos `.AppImage`** en Linux de forma limpia y ordenada, integrándolos al menú del sistema sin depender de demonios en segundo plano.
+**Instalá, actualizá desde GitHub Releases y desinstalá aplicaciones `.AppImage` en Linux en un solo comando**, con su ícono limpio en el menú del sistema y sin ningún servicio corriendo en segundo plano.
 
-## Novedades de la última versión
+## ✨ Novedades de la última versión
 
-- **Optimización y refactorización en Bash nativo:** nueva lectura de metadatos `.desktop` en una sola pasada de `awk` (`desktop_read_fields`), resolución unificada de binarios (`resolve_desktop_appimage`) y sustitución de subprocesos `tr`/`sed` por expansiones nativas (`${s,,}`, `trim_ws`, `strip_appimage_ext`) para acelerar `--list`, `--install` y `--uninstall`.
-- **Desinstalación directa por número (`--uninstall <número>`):** desinstalación rápida indicando el número del listado de `appimage-setup --list` (ej. `appimage-setup --uninstall 2`), con desambiguación prioritaria y deduplicación automática entre `.desktop` y `.AppImage` sueltos.
-- **Instalación y actualización desde GitHub Releases (`--install-github` / `--update`):** descarga automática compatible con la arquitectura del equipo, verificación criptográfica **SHA-256** (*fail-closed*) y limpieza automática de versiones anteriores.
+- **Más rápido y limpio en Bash nativo:** lectura de metadatos `.desktop` en una sola pasada de `awk` (`desktop_read_fields`), resolución unificada de binarios (`resolve_desktop_appimage`) y expansiones nativas de Bash (`${s,,}`, `trim_ws`, `strip_appimage_ext`).
+- **Desinstalación directa por número (`--uninstall <número>`):** desinstalá indicando el número del listado de `appimage-setup --list` (ej. `appimage-setup --uninstall 2`), con desambiguación inteligente y deduplicación automática.
+- **Instalación y actualización desde GitHub Releases (`--install-github` / `--update`):** descarga automática para tu arquitectura, verificación criptográfica **SHA-256** (*fail-closed*) y limpieza automática de versiones viejas.
 
-## Características principales
+## ¿Qué resuelve?
 
-- Organiza tus aplicaciones en `~/AppImages/` (configurable mediante `APPIMAGE_DIR`).
-- Extrae automáticamente el ícono oficial del `.AppImage` y lo guarda en `~/.local/share/icons/appimage-setup/`.
-- Genera entradas `.desktop` limpias en `~/.local/share/applications/` con el nombre real de la aplicación.
-- Permite listar los `.AppImage` instalados y **desinstalar limpiamente** (borrando el `.AppImage`, el `.desktop`, el ícono y ofreciendo limpieza opcional de configuración, caché y datos temporales).
+- Guarda tus `.AppImage` ordenados en `~/AppImages/` (configurable con `APPIMAGE_DIR`).
+- Extrae el ícono oficial y crea un acceso directo limpio en el menú de aplicaciones (`~/.local/share/applications/`).
+- Permite **actualizar en un comando** desde GitHub Releases borrando el `.AppImage` viejo automáticamente.
+- Permite **desinstalar sin dejar basura** (borra el `.AppImage`, el lanzador, el ícono y pregunta si deseás limpiar configuración y caché).
 
-## Instalación
+## Instalación en 2 líneas
 
 ```bash
 curl -fL https://raw.githubusercontent.com/avaloslucas/appimage-setup/main/appimage-setup -o ~/.local/bin/appimage-setup
 chmod +x ~/.local/bin/appimage-setup
 ```
 
-*(Asegurate de tener `~/.local/bin` en tu `PATH`, o copialo en `/usr/local/bin/appimage-setup`).*
+*(Asegurate de tener `~/.local/bin` en tu `PATH`, o copialo a `/usr/local/bin/appimage-setup`).*
 
-## Uso
+## Ejemplos rápidos de uso
 
 ```bash
-# Instalar un .AppImage local (copiándolo a ~/AppImages/)
+# Instalar un .AppImage descargado localmente
 appimage-setup --install ./MiAplicacion.AppImage
 
-# Instalar moviendo el archivo y definiendo un nombre personalizado en el menú
+# Instalar moviendo el archivo y eligiendo nombre en el menú
 appimage-setup --install ~/Descargas/MiApp-1.2.0-x86_64.AppImage --move --name "Mi App"
 
-# Instalar o actualizar directamente desde el último Release de GitHub (con verificación SHA-256)
+# Instalar o actualizar directo desde GitHub Releases (con verificación SHA-256)
 appimage-setup --install-github avaloslucas/gnusync --name "GNUSync"
 appimage-setup --update avaloslucas/popupclip --name "PopupClip"
 
-# Listar los .AppImage instalados
+# Ver qué AppImages tenés instalados
 appimage-setup --list
 
-# Desinstalar por nombre, número del listado o mediante menú interactivo
+# Desinstalar por nombre, número del listado o menú interactivo
 appimage-setup --uninstall MiApp
 appimage-setup --uninstall 2
 appimage-setup --uninstall
-
-# Ver ayuda completa
-appimage-setup --help
 ```
 
-## Apoyar el proyecto
+## ❤️ Apoyar el proyecto
 
 Si esta herramienta te ahorra tiempo en Linux y querés apoyar su desarrollo, podés hacer una contribución voluntaria:
 
-[![Contribuir con PayPal](https://img.shields.io/badge/Contribuir-PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/lavalos84)
+[![Contribuir con PayPal](https://img.shields.io/badge/Contribuir_con_PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/lavalos84)
 
 ## Licencia
 
