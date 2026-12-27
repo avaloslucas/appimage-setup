@@ -4,9 +4,9 @@ Utilidad CLI en Bash para **instalar, gestionar y desinstalar archivos `.AppImag
 
 ## Novedades de la última versión
 
-- **Desinstalación directa por número (`--uninstall <número>`):** ahora podés desinstalar directamente indicando el número del listado de `appimage-setup --list` (ej. `appimage-setup --uninstall 2`), con desambiguación prioritaria (ruta/archivo exacto → nombre/slug → coincidencia parcial).
-- **Detección y parseo `.desktop` más robustos:** soporte para BOM UTF-8, finales CRLF, `X-AppImage-Setup-Path` y fallback por `Exec=`, además de fusión/deduplicación automática entre entradas `.desktop` y `.AppImage` sueltos en `~/AppImages/`.
-- **Instalación y actualización directa desde GitHub Releases (`--install-github` / `--update`):** descarga automática del `.AppImage` compatible con la arquitectura del equipo con verificación criptográfica **SHA-256** (*fail-closed*) y limpieza automática de versiones anteriores.
+- **Optimización y refactorización en Bash nativo:** nueva lectura de metadatos `.desktop` en una sola pasada de `awk` (`desktop_read_fields`), resolución unificada de binarios (`resolve_desktop_appimage`) y sustitución de subprocesos `tr`/`sed` por expansiones nativas (`${s,,}`, `trim_ws`, `strip_appimage_ext`) para acelerar `--list`, `--install` y `--uninstall`.
+- **Desinstalación directa por número (`--uninstall <número>`):** desinstalación rápida indicando el número del listado de `appimage-setup --list` (ej. `appimage-setup --uninstall 2`), con desambiguación prioritaria y deduplicación automática entre `.desktop` y `.AppImage` sueltos.
+- **Instalación y actualización desde GitHub Releases (`--install-github` / `--update`):** descarga automática compatible con la arquitectura del equipo, verificación criptográfica **SHA-256** (*fail-closed*) y limpieza automática de versiones anteriores.
 
 ## Características principales
 
