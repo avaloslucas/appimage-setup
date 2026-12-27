@@ -702,13 +702,37 @@ cmd_install() {
   slug="$(slugify "$final_name")"
   dest_desktop="$APPS_DIR/${DESKTOP_PREFIX}${slug}.desktop"
 
-  # Si ya existía una versión anterior registrada bajo el mismo slug, recordar su .AppImage para limpiarlo
-  local prev_appimage=""
-  if [[ -f "$dest_desktop" ]]; then
-    local p_name p_exec p_icon p_wm p_sf p_sp p_si p_ids
-    IFS=$'\x1f' read -r p_name p_exec p_icon p_wm p_sf p_sp p_si p_ids < <(desktop_read_fields "$dest_desktop")
-    prev_appimage="$(resolve_desktop_appimage "$p_sf" "$p_sp" "$p_exec" "$appdir_real")"
-  fi
+  # Si ya existía una versión anterior registrada bajo el mismo slug (u otro .desktop
+  # duplicado/versionado de la misma app, p. ej. appimage-setup-gnusync_0.1.8_amd64.desktop),
+  # recordar sus .AppImage y lanzadores obsoletos para limpiarlos y actualizar autostart.
+  local prev_appimages=()
+  local stale_desktops=()
+  local stale_icons=()
+  local dest_desktop_real
+  dest_desktop_real="$(realpath -m "$dest_desktop")"
+  local final_name_lower="${final_name,,}"
+
+  shopt -s nullglob
+  local existing_df existing_df_real e_name e_exec e_icon e_wm e_sf e_sp e_si e_ids e_appfile e_slug e_clean_slug
+  for existing_df in "$APPS_DIR/${DESKTOP_PREFIX}"*.desktop; do
+    [[ -f "$existing_df" ]] || continue
+    existing_df_real="$(realpath -m "$existing_df")"
+    IFS=$'\x1f' read -r e_name e_exec e_icon e_wm e_sf e_sp e_si e_ids < <(desktop_read_fields "$existing_df")
+    e_appfile="$(resolve_desktop_appimage "$e_sf" "$e_sp" "$e_exec" "$appdir_real")"
+    e_slug="${existing_df##*/}"
+    e_slug="${e_slug#"$DESKTOP_PREFIX"}"
+    e_slug="${e_slug%.desktop}"
+    e_clean_slug="$(slugify "$(clean_app_name "$e_slug")")"
+
+    if [[ "$existing_df_real" == "$dest_desktop_real" ]]; then
+      [[ -n "$e_appfile" ]] && prev_appimages+=("$e_appfile")
+    elif [[ "${e_name,,}" == "$final_name_lower" ]] || [[ "$e_clean_slug" == "$slug" ]]; then
+      [[ -n "$e_appfile" ]] && prev_appimages+=("$e_appfile")
+      stale_desktops+=("$existing_df_real")
+      [[ -n "$e_si" ]] && stale_icons+=("$e_si")
+    fi
+  done
+  shopt -u nullglob
 
   # Identificadores útiles para localizar configuración, caché y temporales al desinstalar
   local cleaned_file_name app_ids_csv
@@ -737,15 +761,65 @@ cmd_install() {
     generate_fallback_desktop "$dest_desktop" "$dest_appimage" "$dest_icon" "$final_name" "$app_ids_csv"
   fi
 
-  # Limpiar versión .AppImage anterior en $APPIMAGE_DIR si cambió el nombre del archivo (ej. v1.4.0 -> v1.5.0)
-  if [[ -n "$prev_appimage" ]]; then
-    local prev_real
-    prev_real="$(realpath -m "$prev_appimage")"
+  # Eliminar lanzadores .desktop duplicados/versionados de la misma app para que GNOME lance la nueva versión
+  local apps_real icons_real stale_df stale_ic stale_ic_real
+  apps_real="$(realpath -m "$APPS_DIR")"
+  icons_real="$(realpath -m "$ICONS_DIR")"
+  for stale_df in "${stale_desktops[@]:-}"; do
+    [[ -n "$stale_df" && -f "$stale_df" && "$stale_df" == "$apps_real/"* ]] || continue
+    rm -f "$stale_df"
+    info "Lanzador obsoleto eliminado: ${stale_df##*/}"
+  done
+  for stale_ic in "${stale_icons[@]:-}"; do
+    [[ -n "$stale_ic" && -f "$stale_ic" ]] || continue
+    stale_ic_real="$(realpath -m "$stale_ic")"
+    if [[ "$stale_ic_real" == "$icons_real/"* && "$stale_ic_real" != "$dest_icon" ]]; then
+      rm -f "$stale_ic_real"
+    fi
+  done
+
+  # Actualizar autostart (~/.config/autostart/*.desktop) si apuntaba a una versión anterior,
+  # y limpiar versiones .AppImage anteriores en $APPIMAGE_DIR.
+  local prev_ai prev_real autostart_dir="$XDG_CONFIG_HOME_DIR/autostart"
+  local seen_prev=$'\n'
+  for prev_ai in "${prev_appimages[@]:-}"; do
+    [[ -n "$prev_ai" ]] || continue
+    prev_real="$(realpath -m "$prev_ai")"
+    [[ "$seen_prev" == *$'\n'"$prev_real"$'\n'* ]] && continue
+    seen_prev+="$prev_real"$'\n'
+
+    if [[ "$prev_real" != "$dest_real" && -d "$autostart_dir" ]]; then
+      shopt -s nullglob
+      local auto_df auto_exec auto_path auto_real
+      for auto_df in "$autostart_dir"/*.desktop; do
+        [[ -f "$auto_df" ]] || continue
+        auto_exec="$(desktop_get_key "$auto_df" "Exec")"
+        auto_path="$(extract_exec_path "$auto_exec")"
+        [[ -n "$auto_path" ]] || continue
+        auto_real="$(realpath -m "$auto_path" 2>/dev/null || true)"
+        if [[ "$auto_real" == "$prev_real" ]]; then
+          local auto_args="" auto_tmp
+          if [[ "$auto_exec" =~ ^\"[^\"]*\"([[:space:]]+.*)$ ]]; then
+            auto_args="${BASH_REMATCH[1]}"
+          elif [[ "$auto_exec" =~ ^[^[:space:]]+([[:space:]]+.*)$ ]]; then
+            auto_args="${BASH_REMATCH[1]}"
+          fi
+          auto_tmp="$(mktemp "${auto_df}.XXXXXX")"
+          NEW_EXEC="Exec=\"${dest_appimage}\"${auto_args}" awk '
+            /^Exec=/ && !done { print ENVIRON["NEW_EXEC"]; done=1; next }
+            { print }
+          ' "$auto_df" > "$auto_tmp" && chmod 0644 "$auto_tmp" && mv -f "$auto_tmp" "$auto_df"
+          info "Autostart actualizado: ${auto_df##*/}"
+        fi
+      done
+      shopt -u nullglob
+    fi
+
     if [[ "$prev_real" != "$dest_real" && -f "$prev_real" && "$prev_real" == "$appdir_real/"* ]]; then
       rm -f "$prev_real"
       info "Versión anterior eliminada: ${prev_real##*/}"
     fi
-  fi
+  done
 
   refresh_desktop_caches
 

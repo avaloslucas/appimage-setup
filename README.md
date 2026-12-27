@@ -20,9 +20,9 @@
 
 ## ✨ Novedades de la última versión
 
-- **Más rápido y limpio en Bash nativo:** lectura de metadatos `.desktop` en una sola pasada de `awk` (`desktop_read_fields`), resolución unificada de binarios (`resolve_desktop_appimage`) y expansiones nativas de Bash (`${s,,}`, `trim_ws`, `strip_appimage_ext`).
-- **Desinstalación directa por número (`--uninstall <número>`):** desinstalá indicando el número del listado de `appimage-setup --list` (ej. `appimage-setup --uninstall 2`), con desambiguación inteligente y deduplicación automática.
-- **Instalación y actualización desde GitHub Releases (`--install-github` / `--update`):** descarga automática para tu arquitectura, verificación criptográfica **SHA-256** (*fail-closed*) y limpieza automática de versiones viejas.
+- **Limpieza automática de lanzadores `.desktop` duplicados/versionados y sincronización de autostart:** al reinstalar o actualizar una app, detecta y elimina lanzadores `.desktop` e íconos obsoletos de la misma aplicación (incluyendo variantes versionadas por nombre o `StartupWMClass`), actualiza el inicio automático y borra todos los `.AppImage` previos en `~/AppImages/`.
+- **Más rápido y limpio en Bash nativo:** lectura de metadatos `.desktop` en una sola pasada de `awk` (`desktop_read_fields`), resolución unificada de binarios (`resolve_desktop_appimage`) y desinstalación directa por número (`--uninstall <número>`).
+- **Instalación y actualización desde GitHub Releases (`--install-github` / `--update`):** descarga automática para tu arquitectura y verificación criptográfica **SHA-256** (*fail-closed*).
 
 ## ¿Qué resuelve?
 

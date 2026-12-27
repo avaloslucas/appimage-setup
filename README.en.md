@@ -20,9 +20,9 @@
 
 ## ✨ What's New
 
-- **Faster native Bash core:** single-pass `awk` desktop metadata parser (`desktop_read_fields`), unified binary resolver (`resolve_desktop_appimage`), and native Bash string operations (`${s,,}`, `trim_ws`, `strip_appimage_ext`).
-- **Uninstall directly by list number (`--uninstall <number>`):** uninstall using the number shown by `appimage-setup --list` (e.g., `appimage-setup --uninstall 2`), with priority disambiguation and automatic entry deduplication.
-- **Direct GitHub Releases install & update (`--install-github` / `--update`):** downloads the matching architecture automatically, verifies **SHA-256** (*fail-closed*), and cleans up older `.AppImage` versions automatically.
+- **Automatic cleanup of duplicate/versioned `.desktop` launchers & autostart sync:** when reinstalling or updating an app, automatically detects and removes stale/versioned `.desktop` launchers and outdated icons for the same app (by name or `StartupWMClass`), updates autostart entries, and removes older `.AppImage` files in `~/AppImages/`.
+- **Faster native Bash core:** single-pass `awk` desktop metadata parser (`desktop_read_fields`), unified binary resolver (`resolve_desktop_appimage`), and direct uninstall by list number (`--uninstall <number>`).
+- **Direct GitHub Releases install & update (`--install-github` / `--update`):** automatic architecture matching and fail-closed **SHA-256** verification.
 
 ## What It Does
 
