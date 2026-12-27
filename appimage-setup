@@ -37,7 +37,7 @@ Uso:
   appimage-setup --install <archivo.AppImage> [--move] [--name <Nombre>]
   appimage-setup --install-github <usuario/repo> [--name <Nombre>]
   appimage-setup --update <usuario/repo> [--name <Nombre>]
-  appimage-setup --uninstall [nombre | archivo | ruta]
+  appimage-setup --uninstall [número | nombre | archivo | ruta]
   appimage-setup --list
   appimage-setup --help
 
@@ -63,6 +63,7 @@ Ejemplos:
   appimage-setup --install-github avaloslucas/gnusync --name "GNUSync"
   appimage-setup --update avaloslucas/popupclip --name "PopupClip"
   appimage-setup --uninstall GNUSync
+  appimage-setup --uninstall 2
   appimage-setup --uninstall
 EOF
 }
@@ -148,18 +149,19 @@ desktop_get_key() {
   local file="$1"
   local key="$2"
   awk -v k="$key" '
-    /^\[Desktop Entry\]/ { in_entry=1; next }
-    /^\[/ { in_entry=0 }
+    NR == 1 { sub(/^\xef\xbb\xbf/, "") }
+    { sub(/\r$/, "") }
+    /^[[:space:]]*\[Desktop Entry\][[:space:]]*$/ { in_entry=1; next }
+    /^[[:space:]]*\[[^]]+\][[:space:]]*$/ { in_entry=0; next }
     in_entry && index($0, k "=") == 1 {
       val = substr($0, length(k) + 2)
-      sub(/\r$/, "", val)
       print val
       exit
     }
   ' "$file"
 }
 
-extract_exec_bin() {
+extract_exec_path() {
   local exec_val="$1"
   local first_tok=""
   if [[ "$exec_val" =~ ^\"([^\"]+)\" ]]; then
@@ -167,7 +169,13 @@ extract_exec_bin() {
   else
     first_tok="${exec_val%% *}"
   fi
-  basename "$first_tok" 2>/dev/null || true
+  printf '%s' "$first_tok"
+}
+
+extract_exec_bin() {
+  local exec_path
+  exec_path="$(extract_exec_path "$1")"
+  [[ -n "$exec_path" ]] && basename "$exec_path" 2>/dev/null || true
 }
 
 join_unique_csv() {
@@ -434,21 +442,27 @@ rewrite_desktop_file() {
   }
 
   {
-    local line
+    local line trimmed
+    local first_line=1
     while IFS= read -r line || [[ -n "$line" ]]; do
+      if (( first_line == 1 )); then
+        line="${line#$'\xef\xbb\xbf'}"
+        first_line=0
+      fi
       line="${line%$'\r'}"
+      trimmed="$(printf '%s' "$line" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
 
-      if [[ "$line" =~ ^\[.*\]$ ]]; then
+      if [[ "$trimmed" =~ ^\[[^]]+\]$ ]]; then
         if (( in_entry == 1 )); then
           write_entry_extras
         fi
-        section="$line"
+        section="$trimmed"
         if [[ "$section" == "[Desktop Entry]" ]]; then
           in_entry=1
         else
           in_entry=0
         fi
-        printf '%s\n' "$line"
+        printf '%s\n' "$section"
         continue
       fi
 
@@ -514,6 +528,9 @@ rewrite_desktop_file() {
     done < "$src_desktop"
 
     if (( in_entry == 1 )); then
+      write_entry_extras
+    elif (( metadata_written == 0 )); then
+      printf '[Desktop Entry]\n'
       write_entry_extras
     fi
   } > "$dst_desktop"
@@ -864,12 +881,32 @@ PY
 # Recopila entradas instaladas (gestionadas por appimage-setup + .AppImage sueltos en $APPIMAGE_DIR)
 # Salida por línea: <desktop_file>|<appimage_file>|<icon_file>|<display_name>|<slug>|<app_ids_csv>
 collect_installed_entries() {
+  local desktop_dfs=()
+  local desktop_afs=()
+  local desktop_ics=()
+  local desktop_dns=()
+  local desktop_sls=()
+  local desktop_ids=()
   local seen_files=()
-  local df appfile iconfile dname slug appids
+  local df appfile exec_path exec_real iconfile dname slug appids appdir_real
+
+  appdir_real="$(realpath -m "$APPIMAGE_DIR")"
 
   shopt -s nullglob
   for df in "$APPS_DIR/${DESKTOP_PREFIX}"*.desktop; do
     appfile="$(desktop_get_key "$df" "X-AppImage-Setup-File")"
+    if [[ -z "$appfile" ]]; then
+      appfile="$(desktop_get_key "$df" "X-AppImage-Setup-Path")"
+    fi
+    if [[ -z "$appfile" ]]; then
+      exec_path="$(extract_exec_path "$(desktop_get_key "$df" "Exec")")"
+      if [[ -n "$exec_path" ]]; then
+        exec_real="$(realpath -m "$exec_path" 2>/dev/null || true)"
+        if [[ "$exec_real" == "$appdir_real/"* ]] || [[ "$(to_lower "$exec_path")" == *.appimage ]]; then
+          appfile="$exec_path"
+        fi
+      fi
+    fi
     iconfile="$(desktop_get_key "$df" "X-AppImage-Setup-Icon")"
     dname="$(desktop_get_key "$df" "Name")"
     appids="$(desktop_get_key "$df" "X-AppImage-Setup-AppIds")"
@@ -880,11 +917,17 @@ collect_installed_entries() {
     if [[ -n "$appfile" ]]; then
       seen_files+=("$(realpath -m "$appfile")")
     fi
-    printf '%s|%s|%s|%s|%s|%s\n' "$df" "$appfile" "$iconfile" "$dname" "$slug" "$appids"
+    desktop_dfs+=("$df")
+    desktop_afs+=("$appfile")
+    desktop_ics+=("$iconfile")
+    desktop_dns+=("$dname")
+    desktop_sls+=("$slug")
+    desktop_ids+=("$appids")
   done
 
+  local standalone_lines=()
   if [[ -d "$APPIMAGE_DIR" ]]; then
-    local f f_real fname already clean_n s
+    local f f_real fname already clean_n f_slug s idx merged
     for f in "$APPIMAGE_DIR"/*; do
       [[ -f "$f" ]] || continue
       fname="$(basename "$f")"
@@ -897,14 +940,47 @@ collect_installed_entries() {
           break
         fi
       done
-      if (( already == 0 )); then
-        clean_n="$(clean_app_name "$fname")"
-        slug="$(slugify "$clean_n")"
-        printf '|%s||%s|%s|%s\n' "$f" "$clean_n" "$slug" "$(join_unique_csv "$clean_n" "$slug")"
+      if (( already == 1 )); then
+        continue
+      fi
+
+      clean_n="$(clean_app_name "$fname")"
+      f_slug="$(slugify "$clean_n")"
+
+      # Si existe un .desktop con el mismo slug sin archivo asociado (o con archivo inexistente),
+      # unificarlo con este .AppImage en lugar de crear una entrada duplicada.
+      merged=0
+      for idx in "${!desktop_sls[@]}"; do
+        if [[ "${desktop_sls[$idx]}" == "$f_slug" ]] && [[ -z "${desktop_afs[$idx]}" || ! -f "${desktop_afs[$idx]}" ]]; then
+          desktop_afs[$idx]="$f"
+          seen_files+=("$f_real")
+          merged=1
+          break
+        fi
+      done
+
+      if (( merged == 0 )); then
+        standalone_lines+=("|$f||$clean_n|$f_slug|$(join_unique_csv "$clean_n" "$f_slug")")
       fi
     done
   fi
   shopt -u nullglob
+
+  local idx
+  for idx in "${!desktop_dfs[@]}"; do
+    printf '%s|%s|%s|%s|%s|%s\n' \
+      "${desktop_dfs[$idx]}" \
+      "${desktop_afs[$idx]}" \
+      "${desktop_ics[$idx]}" \
+      "${desktop_dns[$idx]}" \
+      "${desktop_sls[$idx]}" \
+      "${desktop_ids[$idx]}"
+  done
+
+  local line
+  for line in "${standalone_lines[@]:-}"; do
+    [[ -n "$line" ]] && printf '%s\n' "$line"
+  done
 }
 
 is_reserved_name() {
@@ -1219,7 +1295,39 @@ cmd_uninstall() {
     return 0
   fi
 
-  # Búsqueda de coincidencias exactas primero, luego parciales
+  # Selección directa por número del listado (--list)
+  if [[ "$target" =~ ^[0-9]+$ ]]; then
+    local target_num=$((10#$target))
+    if (( target_num >= 1 && target_num <= ${#entries[@]} )); then
+      local chosen="${entries[$((target_num - 1))]}"
+      local df af ic dn sl ids
+      IFS='|' read -r df af ic dn sl ids <<< "$chosen"
+      remove_entry "$df" "$af" "$ic" "$dn" "$sl" "$ids"
+      return 0
+    fi
+    # Solo continuar con búsqueda por nombre si existe una app con ese nombre/archivo exacto (ej. "2048")
+    local has_numeric_exact=0
+    local df af ic dn sl ids af_base dn_lower sl_lower
+    for line in "${entries[@]}"; do
+      IFS='|' read -r df af ic dn sl ids <<< "$line"
+      af_base=""
+      [[ -n "$af" ]] && af_base="$(to_lower "$(basename "$af")")"
+      dn_lower="$(to_lower "$dn")"
+      sl_lower="$(to_lower "$sl")"
+      if [[ "$target" == "$dn_lower" || "$target" == "$sl_lower" || "$target" == "$af_base" ]]; then
+        has_numeric_exact=1
+        break
+      fi
+    done
+    if (( has_numeric_exact == 0 )); then
+      die "Número inválido '$target'. Debe estar entre 1 y ${#entries[@]}. Usa 'appimage-setup --list' para ver los instalados."
+    fi
+  fi
+
+  # Búsqueda por prioridad:
+  # 1) Coincidencia directa por ruta exacta o nombre exacto de archivo (.AppImage o .desktop)
+  # 2) Coincidencia exacta por nombre de aplicación o slug
+  # 3) Coincidencia parcial
   local target_lower
   target_lower="$(to_lower "$target")"
   local target_base
@@ -1229,31 +1337,46 @@ cmd_uninstall() {
   local target_real=""
   target_real="$(realpath -m "$target" 2>/dev/null || true)"
 
-  local exact_matches=()
+  local direct_matches=()
+  local name_matches=()
   local partial_matches=()
-  local df af ic dn sl ids af_base dn_lower sl_lower af_real
+  local df af ic dn sl ids af_base df_base dn_lower sl_lower af_real df_real
 
   for line in "${entries[@]}"; do
     IFS='|' read -r df af ic dn sl ids <<< "$line"
-    af_base="$(to_lower "$(basename "${af:-}")")"
+    af_base=""
+    df_base=""
+    af_real=""
+    df_real=""
+    if [[ -n "$af" ]]; then
+      af_base="$(to_lower "$(basename "$af")")"
+      af_real="$(realpath -m "$af" 2>/dev/null || true)"
+    fi
+    if [[ -n "$df" ]]; then
+      df_base="$(to_lower "$(basename "$df")")"
+      df_real="$(realpath -m "$df" 2>/dev/null || true)"
+    fi
     dn_lower="$(to_lower "$dn")"
     sl_lower="$(to_lower "$sl")"
-    af_real="$(realpath -m "${af:-}" 2>/dev/null || true)"
 
-    if [[ -n "$target_real" && ( "$target_real" == "$af_real" || "$target_real" == "$df" ) ]] \
-      || [[ "$target_lower" == "$dn_lower" ]] \
+    if [[ -n "$target_real" && ( ( -n "$af_real" && "$target_real" == "$af_real" ) || ( -n "$df_real" && "$target_real" == "$df_real" ) ) ]] \
+      || [[ -n "$af_base" && "$target_base" == "$af_base" ]] \
+      || [[ -n "$df_base" && "$target_base" == "$df_base" ]]; then
+      direct_matches+=("$line")
+    elif [[ "$target_lower" == "$dn_lower" ]] \
       || [[ "$target_lower" == "$sl_lower" ]] \
-      || [[ "$target_slug" == "$sl_lower" ]] \
-      || [[ -n "$af_base" && "$target_base" == "$af_base" ]]; then
-      exact_matches+=("$line")
+      || [[ "$target_slug" == "$sl_lower" ]]; then
+      name_matches+=("$line")
     elif [[ "$dn_lower" == *"$target_lower"* || "$sl_lower" == *"$target_lower"* || "$af_base" == *"$target_lower"* ]]; then
       partial_matches+=("$line")
     fi
   done
 
   local matches=()
-  if (( ${#exact_matches[@]} > 0 )); then
-    matches=("${exact_matches[@]}")
+  if (( ${#direct_matches[@]} > 0 )); then
+    matches=("${direct_matches[@]}")
+  elif (( ${#name_matches[@]} > 0 )); then
+    matches=("${name_matches[@]}")
   else
     matches=("${partial_matches[@]}")
   fi

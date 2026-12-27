@@ -4,9 +4,9 @@ Utilidad CLI en Bash para **instalar, gestionar y desinstalar archivos `.AppImag
 
 ## Novedades de la última versión
 
-- **Instalación y actualización directa desde GitHub Releases (`--install-github` / `--update`):** descarga automáticamente el `.AppImage` compatible con la arquitectura del equipo (`x86_64`/`amd64` o `arm64`/`aarch64`) solo desde hosts HTTPS confiables de GitHub, valida cabecera ELF y realiza verificación criptográfica **SHA-256** (*fail-closed* si el release incluye `.sha256` o `SHA256SUMS`).
-- **Limpieza automática de versiones anteriores:** al actualizar o reinstalar una app con nuevo nombre de versión (ej. `v1.4.0` → `v1.5.0`), elimina automáticamente el `.AppImage` previo en `~/AppImages/`.
-- **Resolución de enlaces simbólicos (symlinks) en `.desktop`:** además de `.DirIcon`, resuelve recursivamente cadenas de symlinks en archivos `.desktop` internos usando `find -L`.
+- **Desinstalación directa por número (`--uninstall <número>`):** ahora podés desinstalar directamente indicando el número del listado de `appimage-setup --list` (ej. `appimage-setup --uninstall 2`), con desambiguación prioritaria (ruta/archivo exacto → nombre/slug → coincidencia parcial).
+- **Detección y parseo `.desktop` más robustos:** soporte para BOM UTF-8, finales CRLF, `X-AppImage-Setup-Path` y fallback por `Exec=`, además de fusión/deduplicación automática entre entradas `.desktop` y `.AppImage` sueltos en `~/AppImages/`.
+- **Instalación y actualización directa desde GitHub Releases (`--install-github` / `--update`):** descarga automática del `.AppImage` compatible con la arquitectura del equipo con verificación criptográfica **SHA-256** (*fail-closed*) y limpieza automática de versiones anteriores.
 
 ## Características principales
 
@@ -40,8 +40,9 @@ appimage-setup --update avaloslucas/popupclip --name "PopupClip"
 # Listar los .AppImage instalados
 appimage-setup --list
 
-# Desinstalar por nombre o mediante menú interactivo
+# Desinstalar por nombre, número del listado o mediante menú interactivo
 appimage-setup --uninstall MiApp
+appimage-setup --uninstall 2
 appimage-setup --uninstall
 
 # Ver ayuda completa
